@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/configure">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send">
+            <i class="bi bi-send"></i> Send Email
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send-batch">
+            <i class="bi bi-send-check"></i> Send Batch
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/sent-emails">
+            <i class="bi bi-envelope-check"></i> Sent Emails
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="settings-tab" data-bs-toggle="tab" data-bs-target="#settings" type="button">
+            <i class="bi bi-envelope"></i> Email Signature
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="settings" role="tabpanel">
+        <div class="row">
+            <div class="col-md-10">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="bi bi-envelope-fill"></i> Email Signature Settings</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">Enter your email signature below. This signature will be automatically appended to all emails when sending. The signature will NOT be included in AI-generated messages.</p>
+                        
+                        <form id="signatureSettingsForm">
+                            <div class="mb-3">
+                                <label for="signature" class="form-label">Email Signature <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="signature" rows="8" required
+                                          placeholder="Best regards,&#10;Faisal">{{ settings.signature if settings.signature else '' }}</textarea>
+                                <small class="form-text text-muted">Use a short signature (for example, 2 lines). Each line will be preserved as you type.</small>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label">Preview:</label>
+                                <div class="border p-3 bg-light" id="signaturePreview" style="white-space: pre-line; font-family: monospace; min-height: 100px;">
+                                    {{ settings.signature if settings.signature else 'Your signature will appear here...' }}
+                                </div>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-success btn-lg">
+                                <i class="bi bi-save"></i> Save Signature
+                            </button>
+                        </form>
+                        
+                        <div id="statusMessage" class="mt-3"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Update preview as user types
+document.getElementById('signature')?.addEventListener('input', function() {
+    const signature = this.value || 'Your signature will appear here...';
+    document.getElementById('signaturePreview').textContent = signature;
+});
+
+// Handle form submission
+document.getElementById('signatureSettingsForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const statusDiv = document.getElementById('statusMessage');
+    statusDiv.innerHTML = '<div class="alert alert-info"><i class="bi bi-hourglass-split"></i> Saving signature...</div>';
+    
+    const data = {
+        signature: document.getElementById('signature').value
+    };
+    
+    fetch('/api/save_email_settings', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            statusDiv.innerHTML = '<div class="alert alert-success"><i class="bi bi-check-circle"></i> ' + data.message + '</div>';
+        } else {
+            statusDiv.innerHTML = '<div class="alert alert-danger"><i class="bi bi-x-circle"></i> ' + data.message + '</div>';
+        }
+    })
+    .catch(error => {
+        statusDiv.innerHTML = '<div class="alert alert-danger"><i class="bi bi-x-circle"></i> Error: ' + error.message + '</div>';
+    });
+});
+</script>
+{% endblock %}

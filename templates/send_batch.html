@@ -1,0 +1,443 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/configure">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send">
+            <i class="bi bi-send"></i> Send Email
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="send-batch-tab" data-bs-toggle="tab" data-bs-target="#send-batch" type="button">
+            <i class="bi bi-send-check"></i> Send Batch
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/sent-emails">
+            <i class="bi bi-envelope-check"></i> Sent Emails
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/settings">
+            <i class="bi bi-envelope"></i> Email Signature
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="send-batch" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4><i class="bi bi-send-check"></i> Send Batch Queue ({{ total_count }} ready, {{ sent_valid_count }} already sent)</h4>
+            <div class="d-flex gap-2 align-items-center">
+                <form method="GET" class="d-flex">
+                    <input type="text" name="search" class="form-control me-2"
+                           placeholder="Search queue..." value="{{ search }}" style="width: 250px;">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="bi bi-search"></i> Search
+                    </button>
+                    {% if search %}
+                    <a href="/send-batch" class="btn btn-outline-secondary">
+                        <i class="bi bi-x"></i> Clear
+                    </a>
+                    {% endif %}
+                </form>
+                <button id="startSendBatchBtn" class="btn btn-success">
+                    <i class="bi bi-send-check"></i> Start Send Batch
+                </button>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label for="smtpProvider" class="form-label">SMTP Provider <span class="text-danger">*</span></label>
+                        <select class="form-select" id="smtpProvider" required></select>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small text-muted">Current: <span id="currentConfig">Loading...</span></div>
+                        <div class="small text-muted">Rules: 100 contacts per batch, 2 seconds between each email.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="batchModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content" style="background-color: var(--dark-surface); border: 1px solid var(--dark-border);">
+                    <div class="modal-header" style="border-bottom: 1px solid var(--dark-border);">
+                        <h5 class="modal-title" style="color: var(--text-primary);">
+                            <i class="bi bi-send-check"></i> Batch Sending
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body" style="color: var(--text-primary);">
+                        <div id="batchStatus" class="alert alert-info">
+                            Initializing send queue...
+                        </div>
+                        <div class="progress" style="height: 24px;">
+                            <div id="batchProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;">0%</div>
+                        </div>
+                        <div class="mt-2">
+                            <small id="batchProgressText">Sending: 0 / 0</small>
+                        </div>
+                        <div id="batchLog" class="mt-3" style="max-height: 320px; overflow-y: auto; background-color: var(--dark-surface-hover); padding: 15px; border-radius: 8px;"></div>
+                    </div>
+                    <div class="modal-footer" style="border-top: 1px solid var(--dark-border);">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="closeBatchModalBtn" disabled>Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if contacts %}
+        <div class="table-responsive">
+            <table class="table table-hover table-striped">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th>Name</th>
+                        <th>Company</th>
+                        <th>Email</th>
+                        <th>Subject</th>
+                        <th>Sent</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contact in contacts %}
+                    <tr>
+                        <td><strong>{{ contact.name or '-' }}</strong></td>
+                        <td>{{ contact.company_name or '-' }}</td>
+                        <td><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></td>
+                        <td>
+                            <span class="badge bg-success" title="{{ contact.subject }}">{{ contact.subject[:40] }}{% if contact.subject|length > 40 %}...{% endif %}</span>
+                        </td>
+                        <td>
+                            {% if contact.sent %}
+                                <span class="badge bg-success">Sent</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Pending</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i> No eligible valid contacts are ready for batch sending.
+        </div>
+        {% endif %}
+
+        {% if total_pages > 1 %}
+        <nav aria-label="Page navigation" class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% if page > 1 %}
+                <li class="page-item">
+                    <a class="page-link" href="/send-batch?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}">Previous</a>
+                </li>
+                {% endif %}
+
+                {% for p in range(1, total_pages + 1) %}
+                    {% if p == page %}
+                    <li class="page-item active"><span class="page-link">{{ p }}</span></li>
+                    {% elif p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
+                    <li class="page-item">
+                        <a class="page-link" href="/send-batch?page={{ p }}{% if search %}&search={{ search }}{% endif %}">{{ p }}</a>
+                    </li>
+                    {% elif p == 4 or p == total_pages - 3 %}
+                    <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page < total_pages %}
+                <li class="page-item">
+                    <a class="page-link" href="/send-batch?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}">Next</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const SEND_BATCH_SIZE = 100;
+const DELAY_BETWEEN_EMAILS_MS = 2000;
+/** Notifications for batch lifecycle (same SMTP as the queue; not tied to a contact). */
+const BATCH_NOTIFY_EMAIL = 'arshadiqbal.d@gmail.com';
+
+let contactsToSend = [];
+let currentSendIndex = 0;
+let successCount = 0;
+let failedCount = 0;
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function addBatchLog(message, type = 'info') {
+    const log = document.getElementById('batchLog');
+    const time = new Date().toLocaleTimeString();
+    const badgeClass = type === 'success' ? 'bg-success' : type === 'error' ? 'bg-danger' : 'bg-info';
+    const icon = type === 'success' ? 'bi-check-circle' : type === 'error' ? 'bi-x-circle' : 'bi-info-circle';
+
+    const item = document.createElement('div');
+    item.className = 'mb-2';
+    item.innerHTML = `<span class="badge ${badgeClass} me-2">${time}</span><i class="bi ${icon}"></i> ${message}`;
+    log.appendChild(item);
+    log.scrollTop = log.scrollHeight;
+}
+
+function updateProgress(done, total) {
+    const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+    const bar = document.getElementById('batchProgressBar');
+    document.getElementById('batchProgressText').textContent = `Sending: ${done} / ${total}`;
+    bar.style.width = `${percent}%`;
+    bar.textContent = `${percent}%`;
+}
+
+function loadConfiguredProviders() {
+    fetch('/api/configured_providers')
+        .then(response => response.json())
+        .then(providers => {
+            const select = document.getElementById('smtpProvider');
+            select.innerHTML = '';
+
+            if (!providers.length) {
+                select.innerHTML = '<option value="">No SMTP providers configured. Configure one first.</option>';
+                select.disabled = true;
+                document.getElementById('currentConfig').textContent = 'No providers configured';
+                return;
+            }
+
+            providers.forEach(provider => {
+                const option = document.createElement('option');
+                option.value = provider.id;
+                option.textContent = provider.name;
+                select.appendChild(option);
+            });
+
+            document.getElementById('currentConfig').textContent = `${providers[0].name} (${providers[0].email})`;
+        })
+        .catch(error => {
+            document.getElementById('smtpProvider').innerHTML = '<option value="">Error loading providers</option>';
+            document.getElementById('currentConfig').textContent = `Error: ${error.message}`;
+        });
+}
+
+document.getElementById('smtpProvider').addEventListener('change', function() {
+    const selectedId = this.value;
+    if (!selectedId) return;
+
+    fetch('/api/configured_providers')
+        .then(response => response.json())
+        .then(providers => {
+            const provider = providers.find(p => p.id === selectedId);
+            if (provider) {
+                document.getElementById('currentConfig').textContent = `${provider.name} (${provider.email})`;
+            }
+        });
+});
+
+async function sendContact(contact, configId) {
+    const response = await fetch('/api/send_email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            to: contact.email,
+            subject: contact.subject,
+            body: contact.message,
+            config_id: configId,
+            contact_id: contact.id
+        })
+    });
+    return response.json();
+}
+
+/**
+ * System email only (no contact_id). Body includes "Best regards" so the server does not append the marketing signature twice.
+ */
+async function sendBatchNotify(configId, subject, body) {
+    const response = await fetch('/api/send_email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            to: BATCH_NOTIFY_EMAIL,
+            subject,
+            body,
+            config_id: configId
+        })
+    });
+    return response.json();
+}
+
+async function runBatchSending(configId) {
+    const queueTotal = contactsToSend.length;
+
+    const startSubject = 'Batch send started';
+    const startBody =
+        'This is the start of a batch send.\n\n' +
+        `Total contacts queued: ${queueTotal}.\n` +
+        `Up to ${SEND_BATCH_SIZE} emails will be sent per segment, with delays between messages.\n\n` +
+        'Best regards';
+    addBatchLog(`Sending start notification to ${BATCH_NOTIFY_EMAIL}...`, 'info');
+    try {
+        const startResult = await sendBatchNotify(configId, startSubject, startBody);
+        if (startResult.success) {
+            addBatchLog(`Start notification sent to ${BATCH_NOTIFY_EMAIL}`, 'success');
+        } else {
+            addBatchLog(`Start notification failed: ${startResult.message || 'Unknown error'}`, 'error');
+        }
+    } catch (e) {
+        addBatchLog(`Start notification error: ${e.message}`, 'error');
+    }
+
+    while (currentSendIndex < contactsToSend.length) {
+        const total = contactsToSend.length;
+        const batchStart = currentSendIndex;
+        const batchEnd = Math.min(batchStart + SEND_BATCH_SIZE, total);
+        const segmentIndex = Math.floor(batchStart / SEND_BATCH_SIZE) + 1;
+
+        addBatchLog(`Starting batch ${segmentIndex}: contacts ${batchStart + 1}-${batchEnd} of ${total}`, 'info');
+        document.getElementById('batchStatus').innerHTML = `<i class="bi bi-send-check"></i> Sending batch ${segmentIndex} (${batchStart + 1}-${batchEnd} of ${total})...`;
+
+        for (let i = batchStart; i < batchEnd; i++) {
+            const contact = contactsToSend[i];
+            addBatchLog(`Sending to ${contact.name || 'Unknown'} (${contact.email})`, 'info');
+
+            try {
+                const result = await sendContact(contact, configId);
+                if (result.success) {
+                    successCount++;
+                    addBatchLog(`Sent: ${contact.email}`, 'success');
+                } else {
+                    failedCount++;
+                    addBatchLog(`Failed: ${contact.email} - ${result.message || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                failedCount++;
+                addBatchLog(`Error: ${contact.email} - ${error.message}`, 'error');
+            }
+
+            currentSendIndex++;
+            updateProgress(currentSendIndex, total);
+
+            if (currentSendIndex < batchEnd && currentSendIndex < total) {
+                addBatchLog(`Waiting 2s before next email...`, 'info');
+                await sleep(DELAY_BETWEEN_EMAILS_MS);
+            }
+        }
+
+        const segmentSize = batchEnd - batchStart;
+        const isFullHundred = segmentSize === SEND_BATCH_SIZE;
+        const isFinalSegment = batchEnd >= queueTotal;
+        if (isFullHundred || isFinalSegment) {
+            const doneSubject = isFinalSegment && !isFullHundred
+                ? 'Batch send completed (final segment)'
+                : 'Batch segment completed (100 emails)';
+            const doneBody =
+                (isFullHundred
+                    ? `A full segment of ${SEND_BATCH_SIZE} emails has finished (contacts ${batchStart + 1}–${batchEnd} of ${queueTotal}).\n\n`
+                    : `Final segment finished (${segmentSize} contact(s), ${batchStart + 1}–${batchEnd} of ${queueTotal}).\n\n`) +
+                `Running totals — success: ${successCount}, failed: ${failedCount}.\n\n` +
+                'Best regards';
+            addBatchLog(`Sending completion notification to ${BATCH_NOTIFY_EMAIL}...`, 'info');
+            try {
+                const doneResult = await sendBatchNotify(configId, doneSubject, doneBody);
+                if (doneResult.success) {
+                    addBatchLog(`Completion notification sent to ${BATCH_NOTIFY_EMAIL}`, 'success');
+                } else {
+                    addBatchLog(`Completion notification failed: ${doneResult.message || 'Unknown error'}`, 'error');
+                }
+            } catch (e) {
+                addBatchLog(`Completion notification error: ${e.message}`, 'error');
+            }
+        }
+    }
+}
+
+document.getElementById('startSendBatchBtn').addEventListener('click', async function() {
+    const configId = document.getElementById('smtpProvider').value;
+    if (!configId) {
+        alert('Please select an SMTP provider first.');
+        return;
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('batchModal'));
+    modal.show();
+
+    this.disabled = true;
+    document.getElementById('closeBatchModalBtn').disabled = true;
+    document.getElementById('batchLog').innerHTML = '';
+    document.getElementById('batchStatus').className = 'alert alert-info';
+    document.getElementById('batchStatus').textContent = 'Loading valid contact send queue...';
+    document.getElementById('batchProgressBar').classList.add('progress-bar-animated');
+    updateProgress(0, 0);
+
+    contactsToSend = [];
+    currentSendIndex = 0;
+    successCount = 0;
+    failedCount = 0;
+
+    try {
+        const response = await fetch('/api/get_contacts_to_send_batch');
+        contactsToSend = await response.json();
+
+        if (!contactsToSend.length) {
+            document.getElementById('batchStatus').className = 'alert alert-success';
+            document.getElementById('batchStatus').innerHTML = '<i class="bi bi-check-circle"></i> No pending valid contacts to send.';
+            document.getElementById('batchProgressBar').classList.remove('progress-bar-animated');
+            document.getElementById('closeBatchModalBtn').disabled = false;
+            this.disabled = false;
+            return;
+        }
+
+        addBatchLog(`Queue loaded: ${contactsToSend.length} contacts`, 'info');
+        await runBatchSending(configId);
+
+        document.getElementById('batchStatus').className = 'alert alert-success';
+        document.getElementById('batchStatus').innerHTML = `<i class="bi bi-check-circle"></i> Batch sending completed. Success: ${successCount}, Failed: ${failedCount}.`;
+        document.getElementById('batchProgressBar').classList.remove('progress-bar-animated');
+        document.getElementById('closeBatchModalBtn').disabled = false;
+        this.disabled = false;
+
+        setTimeout(() => window.location.reload(), 1500);
+    } catch (error) {
+        document.getElementById('batchStatus').className = 'alert alert-danger';
+        document.getElementById('batchStatus').innerHTML = `<i class="bi bi-x-circle"></i> Batch send error: ${error.message}`;
+        addBatchLog(`Fatal error: ${error.message}`, 'error');
+        document.getElementById('batchProgressBar').classList.remove('progress-bar-animated');
+        document.getElementById('closeBatchModalBtn').disabled = false;
+        this.disabled = false;
+    }
+});
+
+loadConfiguredProviders();
+</script>
+{% endblock %}

@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/configure">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send">
+            <i class="bi bi-send"></i> Send Email
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send-batch">
+            <i class="bi bi-send-check"></i> Send Batch
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="sent-emails-tab" data-bs-toggle="tab" data-bs-target="#sent-emails" type="button">
+            <i class="bi bi-envelope-check"></i> Sent Emails
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/settings">
+            <i class="bi bi-envelope"></i> Email Signature
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="sent-emails" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4>
+                <i class="bi bi-envelope-check"></i> Sent Emails
+                <span class="badge bg-primary ms-2">{{ total_sent }} sent</span>
+                <span class="badge bg-success ms-1">{{ opened_count }} opened</span>
+                {% if total_sent > 0 %}
+                <span class="badge bg-secondary ms-1">{{ ((opened_count / total_sent) * 100) | round(1) }}% open rate</span>
+                {% endif %}
+            </h4>
+            <div class="d-flex gap-2 align-items-center">
+                <form method="GET" class="d-flex">
+                    <input type="text" name="search" class="form-control me-2"
+                           placeholder="Search sent emails..." value="{{ search }}" style="width: 250px;">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="bi bi-search"></i> Search
+                    </button>
+                    {% if search %}
+                    <a href="/sent-emails" class="btn btn-outline-secondary ms-1">
+                        <i class="bi bi-x"></i> Clear
+                    </a>
+                    {% endif %}
+                </form>
+                <button class="btn btn-outline-primary" onclick="location.reload()">
+                    <i class="bi bi-arrow-clockwise"></i> Refresh
+                </button>
+            </div>
+        </div>
+
+        {% if emails %}
+        <div class="table-responsive">
+            <table class="table table-hover table-striped">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th>#</th>
+                        <th>Recipient</th>
+                        <th>Company</th>
+                        <th>Subject</th>
+                        <th>Sent At</th>
+                        <th>Status</th>
+                        <th>Opens</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for email in emails %}
+                    <tr>
+                        <td>{{ email.id }}</td>
+                        <td>
+                            <div><strong>{{ email.contact_name or '-' }}</strong></div>
+                            <small><a href="mailto:{{ email.to_email }}">{{ email.to_email }}</a></small>
+                        </td>
+                        <td>{{ email.company_name or '-' }}</td>
+                        <td>
+                            <span title="{{ email.subject }}">{{ email.subject[:45] }}{% if email.subject and email.subject|length > 45 %}...{% endif %}</span>
+                        </td>
+                        <td><small>{{ email.sent_at or '-' }}</small></td>
+                        <td>
+                            {% if email.opened %}
+                                <span class="badge bg-success"><i class="bi bi-eye-fill"></i> Opened</span>
+                                {% if email.opened_at %}
+                                <br><small class="text-muted">{{ email.opened_at }}</small>
+                                {% endif %}
+                            {% else %}
+                                <span class="badge bg-warning text-dark"><i class="bi bi-eye-slash"></i> Not Opened</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if email.open_count > 0 %}
+                                <span class="badge bg-info">{{ email.open_count }}</span>
+                            {% else %}
+                                <span class="text-muted">0</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary view-email-btn"
+                                    data-id="{{ email.id }}"
+                                    data-to="{{ email.to_email }}"
+                                    data-from="{{ email.from_email or '-' }}"
+                                    data-subject="{{ email.subject or '' }}"
+                                    data-body="{{ email.email_body or '' }}"
+                                    data-sent="{{ email.sent_at or '-' }}"
+                                    data-opened="{{ email.opened }}"
+                                    data-opened-at="{{ email.opened_at or '' }}"
+                                    data-open-count="{{ email.open_count }}"
+                                    data-contact-name="{{ email.contact_name or '-' }}"
+                                    data-company="{{ email.company_name or '-' }}">
+                                <i class="bi bi-eye"></i> View
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i>
+            {% if search %}
+                No sent emails matching "{{ search }}".
+            {% else %}
+                No emails have been sent yet. Go to <a href="/send">Send Email</a> or <a href="/send-batch">Send Batch</a> to start sending.
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if total_pages > 1 %}
+        <nav aria-label="Page navigation" class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% if page > 1 %}
+                <li class="page-item">
+                    <a class="page-link" href="/sent-emails?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}">Previous</a>
+                </li>
+                {% endif %}
+
+                {% for p in range(1, total_pages + 1) %}
+                    {% if p == page %}
+                    <li class="page-item active"><span class="page-link">{{ p }}</span></li>
+                    {% elif p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
+                    <li class="page-item">
+                        <a class="page-link" href="/sent-emails?page={{ p }}{% if search %}&search={{ search }}{% endif %}">{{ p }}</a>
+                    </li>
+                    {% elif p == 4 or p == total_pages - 3 %}
+                    <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page < total_pages %}
+                <li class="page-item">
+                    <a class="page-link" href="/sent-emails?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}">Next</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<!-- View Email Modal -->
+<div class="modal fade" id="viewEmailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content" style="background-color: var(--dark-surface); border: 1px solid var(--dark-border);">
+            <div class="modal-header" style="border-bottom: 1px solid var(--dark-border);">
+                <h5 class="modal-title" style="color: var(--text-primary);">
+                    <i class="bi bi-envelope-open"></i> Email Details
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="color: var(--text-primary);">
+                <!-- Status badge -->
+                <div class="mb-3" id="modalStatusBadge"></div>
+
+                <!-- Email metadata -->
+                <div class="row mb-3" style="font-size: 0.9em;">
+                    <div class="col-md-6">
+                        <div class="mb-2">
+                            <strong style="color: var(--text-secondary);">To:</strong>
+                            <span id="modalTo"></span>
+                        </div>
+                        <div class="mb-2">
+                            <strong style="color: var(--text-secondary);">From:</strong>
+                            <span id="modalFrom"></span>
+                        </div>
+                        <div class="mb-2">
+                            <strong style="color: var(--text-secondary);">Contact:</strong>
+                            <span id="modalContact"></span>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-2">
+                            <strong style="color: var(--text-secondary);">Sent At:</strong>
+                            <span id="modalSentAt"></span>
+                        </div>
+                        <div class="mb-2">
+                            <strong style="color: var(--text-secondary);">Opened At:</strong>
+                            <span id="modalOpenedAt"></span>
+                        </div>
+                        <div class="mb-2">
+                            <strong style="color: var(--text-secondary);">Open Count:</strong>
+                            <span id="modalOpenCount"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <hr style="border-color: var(--dark-border);">
+
+                <!-- Subject -->
+                <div class="mb-3">
+                    <strong style="color: var(--text-secondary);">Subject:</strong>
+                    <div id="modalSubject" style="font-size: 1.1em; font-weight: 600; margin-top: 4px;"></div>
+                </div>
+
+                <hr style="border-color: var(--dark-border);">
+
+                <!-- Body -->
+                <div>
+                    <strong style="color: var(--text-secondary);">Message:</strong>
+                    <div id="modalBody" style="margin-top: 8px; padding: 16px; background-color: var(--dark-surface-hover); border-radius: 8px; white-space: pre-wrap; line-height: 1.6; font-size: 0.95em;"></div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid var(--dark-border);">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.view-email-btn').forEach(btn => {
+    btn.addEventListener('click', function () {
+        const d = this.dataset;
+
+        document.getElementById('modalTo').textContent = d.to;
+        document.getElementById('modalFrom').textContent = d.from;
+        document.getElementById('modalContact').textContent =
+            d.contactName + (d.company !== '-' ? ' (' + d.company + ')' : '');
+        document.getElementById('modalSentAt').textContent = d.sent;
+        document.getElementById('modalSubject').textContent = d.subject || '(no subject)';
+        document.getElementById('modalBody').textContent = d.body || '(no content available)';
+
+        const opened = d.opened === '1' || d.opened === 'True';
+        const statusEl = document.getElementById('modalStatusBadge');
+        if (opened) {
+            statusEl.innerHTML =
+                '<span class="badge bg-success" style="font-size: 0.9em;"><i class="bi bi-eye-fill"></i> Opened</span>';
+        } else {
+            statusEl.innerHTML =
+                '<span class="badge bg-warning text-dark" style="font-size: 0.9em;"><i class="bi bi-eye-slash"></i> Not Opened</span>';
+        }
+
+        document.getElementById('modalOpenedAt').textContent = d.openedAt || '-';
+        document.getElementById('modalOpenCount').textContent = d.openCount;
+
+        new bootstrap.Modal(document.getElementById('viewEmailModal')).show();
+    });
+});
+
+setTimeout(() => location.reload(), 30000);
+</script>
+{% endblock %}

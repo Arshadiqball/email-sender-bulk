@@ -1,0 +1,823 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/configure">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send">
+            <i class="bi bi-send"></i> Send Email
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link{% if show_bounced is not defined or show_bounced %} active{% endif %}" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link{% if show_bounced is defined and not show_bounced %} active{% endif %}" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send-batch">
+            <i class="bi bi-send-check"></i> Send Batch
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/sent-emails">
+            <i class="bi bi-envelope-check"></i> Sent Emails
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/settings">
+            <i class="bi bi-envelope"></i> Email Signature
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="contacts" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4><i class="bi bi-{% if show_bounced is defined and not show_bounced %}check-circle{% else %}people{% endif %}"></i> {% if show_bounced is defined and not show_bounced %}Valid {% endif %}Contacts Database ({{ total_count }} total)</h4>
+            <div class="d-flex gap-2">
+                <form method="GET" class="d-flex">
+                    <input type="text" name="search" class="form-control me-2" 
+                           placeholder="Search contacts..." value="{{ search }}" style="width: 250px;">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="bi bi-search"></i> Search
+                    </button>
+                    {% if search %}
+                    <a href="{% if show_bounced is defined and not show_bounced %}/valid-contacts{% else %}/contacts{% endif %}" class="btn btn-outline-secondary">
+                        <i class="bi bi-x"></i> Clear
+                    </a>
+                    {% endif %}
+                </form>
+                {% if needs_processing > 0 %}
+                <button id="runAgentBtn" class="btn btn-success">
+                    <i class="bi bi-robot"></i> Run Agent ({{ needs_processing }} to process)
+                </button>
+                {% endif %}
+                <button id="checkBouncesBtn" class="btn btn-info">
+                    <i class="bi bi-shield-check"></i> Check All Bounces{% if needs_bounce_check > 0 %} ({{ needs_bounce_check }} to check){% endif %}
+                </button>
+                <button id="clearAllBtn" class="btn btn-warning" title="Clear all subjects and messages to regenerate">
+                    <i class="bi bi-trash"></i> Clear All Subjects/Messages
+                </button>
+                <a href="/upload" class="btn btn-primary">
+                    <i class="bi bi-upload"></i> Upload CSV
+                </a>
+            </div>
+        </div>
+        
+        <!-- Processing Modal -->
+        <div class="modal fade" id="processingModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content" style="background-color: var(--dark-surface); border: 1px solid var(--dark-border);">
+                    <div class="modal-header" style="border-bottom: 1px solid var(--dark-border);">
+                        <h5 class="modal-title" id="modalTitle" style="color: var(--text-primary);">
+                            <i class="bi bi-robot"></i> Processing
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body" style="color: var(--text-primary);">
+                        <div id="processingStatus">
+                            <div class="text-center mb-3">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                                <p class="mt-2">Initializing...</p>
+                            </div>
+                        </div>
+                        <div id="processingProgress" class="mt-3">
+                            <div class="progress" style="height: 25px;">
+                                <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated" 
+                                     role="progressbar" style="width: 0%">0%</div>
+                            </div>
+                            <div class="mt-2">
+                                <small id="progressText">Processing: 0 / 0</small>
+                            </div>
+                        </div>
+                        <div id="processingLog" class="mt-3" style="max-height: 300px; overflow-y: auto; background-color: var(--dark-surface-hover); padding: 15px; border-radius: 8px;">
+                            <div id="logContent"></div>
+                        </div>
+                    </div>
+                    <div class="modal-footer" style="border-top: 1px solid var(--dark-border);">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="closeModalBtn" disabled>Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        {% if contacts %}
+        <div class="table-responsive">
+            <table class="table table-hover table-striped" id="contactsTable">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th>Name</th>
+                        <th>Title</th>
+                        <th>Company</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Address</th>
+                        <th>Subject</th>
+                        <th>Message</th>
+                        <th>Bounced</th>
+                        <th>Created</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contact in contacts %}
+                    <tr>
+                        <td><strong>{{ contact.name or '-' }}</strong></td>
+                        <td>{{ contact.title or '-' }}</td>
+                        <td>
+                            {% if contact.website_url %}
+                                <a href="{{ contact.website_url }}" target="_blank" rel="noopener noreferrer">
+                                    {{ contact.company_name or '-' }}
+                                </a>
+                            {% else %}
+                                {{ contact.company_name or '-' }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if contact.email %}
+                                <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td>{{ contact.phone or '-' }}</td>
+                        <td>{{ contact.address or '-' }}</td>
+                        <td>
+                            {% if contact.subject %}
+                                <span class="badge bg-success" title="{{ contact.subject }}">{{ contact.subject[:30] }}{% if contact.subject|length > 30 %}...{% endif %}</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Not Generated</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if contact.message %}
+                                <span class="text-muted small" title="{{ contact.message }}">{{ contact.message[:50] }}{% if contact.message|length > 50 %}...{% endif %}</span>
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if contact.bounced %}
+                                {% if contact.bounced == '-' %}
+                                    <span class="badge bg-success">-</span>
+                                {% else %}
+                                    <span class="badge bg-danger" title="{{ contact.bounced }}">Bounced</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="badge bg-secondary">Not Checked</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <small>{{ contact.created_at[:10] if contact.created_at else '-' }}</small>
+                        </td>
+                        <td>
+                            <div class="btn-group" role="group">
+                                {% if not contact.subject or not contact.message %}
+                                <button class="btn btn-sm btn-warning process-single-btn" 
+                                        data-contact-id="{{ contact.id }}"
+                                        data-name="{{ contact.name or '' }}"
+                                        data-company="{{ contact.company_name or '' }}"
+                                        title="Process with AI">
+                                    <i class="bi bi-robot"></i> Process
+                                </button>
+                                {% endif %}
+                                {% if contact.email %}
+                                {% if contact.sent %}
+                                <button class="btn btn-sm btn-info send-email-btn" 
+                                        data-email="{{ contact.email }}"
+                                        data-name="{{ contact.name or '' }}"
+                                        data-subject="{{ contact.subject or '' }}"
+                                        data-message="{{ contact.message or '' }}"
+                                        data-contact-id="{{ contact.id }}">
+                                    <i class="bi bi-arrow-repeat"></i> Followup
+                                </button>
+                                {% else %}
+                                <button class="btn btn-sm btn-success send-email-btn" 
+                                        data-email="{{ contact.email }}"
+                                        data-name="{{ contact.name or '' }}"
+                                        data-subject="{{ contact.subject or '' }}"
+                                        data-message="{{ contact.message or '' }}"
+                                        data-contact-id="{{ contact.id }}">
+                                    <i class="bi bi-send"></i> Send
+                                </button>
+                                {% endif %}
+                                {% else %}
+                                <span class="text-muted">No email</span>
+                                {% endif %}
+                                {% if contact.subject or contact.message %}
+                                <button class="btn btn-sm btn-danger clear-contact-btn" 
+                                        data-contact-id="{{ contact.id }}"
+                                        data-name="{{ contact.name or '' }}"
+                                        title="Clear subject and message">
+                                    <i class="bi bi-trash"></i> Clear
+                                </button>
+                                {% endif %}
+                                {% if contact.email %}
+                                <button class="btn btn-sm btn-secondary check-bounce-btn" 
+                                        data-contact-id="{{ contact.id }}"
+                                        data-email="{{ contact.email }}"
+                                        title="Check if email bounces">
+                                    <i class="bi bi-shield-check"></i> Check
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Pagination -->
+        {% if total_pages > 1 %}
+        <nav aria-label="Page navigation" class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% set base_url = '/valid-contacts' if (show_bounced is defined and not show_bounced) else '/contacts' %}
+                {% if page > 1 %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ base_url }}?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}">Previous</a>
+                </li>
+                {% endif %}
+                
+                {% for p in range(1, total_pages + 1) %}
+                    {% if p == page %}
+                    <li class="page-item active">
+                        <span class="page-link">{{ p }}</span>
+                    </li>
+                    {% elif p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ base_url }}?page={{ p }}{% if search %}&search={{ search }}{% endif %}">{{ p }}</a>
+                    </li>
+                    {% elif p == 4 or p == total_pages - 3 %}
+                    <li class="page-item disabled">
+                        <span class="page-link">...</span>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if page < total_pages %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ base_url }}?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}">Next</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i> No contacts found. 
+            {% if search %}
+                Try a different search term or <a href="/contacts">view all contacts</a>.
+            {% else %}
+                <a href="/upload">Upload a CSV file</a> to get started.
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.send-email-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const email = this.getAttribute('data-email');
+        const name = this.getAttribute('data-name');
+        const subject = this.getAttribute('data-subject');
+        const message = this.getAttribute('data-message');
+        const contactId = this.getAttribute('data-contact-id');
+        
+        // Open send email page in new tab with pre-filled email, subject, and message
+        let url = `/send?email=${encodeURIComponent(email)}`;
+        if (subject) {
+            url += `&subject=${encodeURIComponent(subject)}`;
+        }
+        if (message) {
+            url += `&message=${encodeURIComponent(message)}`;
+        }
+        if (contactId) {
+            url += `&contact_id=${encodeURIComponent(contactId)}`;
+        }
+        window.open(url, '_blank');
+    });
+});
+
+// Process single contact - using event delegation to prevent duplicate calls
+(function() {
+    const processingContacts = new Set(); // Track which contact IDs are being processed
+    
+    // Use a single event listener with once option to prevent duplicates
+    if (!window.processContactHandlerAttached) {
+        document.addEventListener('click', function(e) {
+            const btn = e.target.closest('.process-single-btn');
+            if (!btn) return;
+            
+            e.preventDefault();
+            e.stopPropagation();
+            
+            const contactId = btn.getAttribute('data-contact-id');
+            if (!contactId) return;
+            
+            // Prevent duplicate calls - check if this contact is already being processed
+            if (processingContacts.has(contactId) || btn.disabled) {
+                return;
+            }
+            
+            // Mark as processing
+            processingContacts.add(contactId);
+            const name = btn.getAttribute('data-name');
+            const company = btn.getAttribute('data-company');
+            
+            // Disable button and show loading
+            btn.disabled = true;
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Processing...';
+            
+            // Show status message
+            const row = btn.closest('tr');
+            let statusDiv = row.querySelector('.process-status');
+            if (!statusDiv) {
+                statusDiv = document.createElement('div');
+                statusDiv.className = 'alert alert-info mt-2 process-status';
+                row.insertAdjacentElement('afterend', statusDiv);
+            }
+            statusDiv.innerHTML = `<i class="bi bi-hourglass-split"></i> Processing ${name || company}...`;
+            statusDiv.style.display = 'block';
+            
+            fetch('/api/process_contact', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ contact_id: contactId })
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Remove from processing set
+                processingContacts.delete(contactId);
+                
+                if (data.success) {
+                    statusDiv.className = 'alert alert-success mt-2 process-status';
+                    statusDiv.innerHTML = `<i class="bi bi-check-circle"></i> Success! Subject: "${data.subject.substring(0, 50)}..."`;
+                    // Reload page after 2 seconds to show updated data
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 2000);
+                } else {
+                    statusDiv.className = 'alert alert-danger mt-2 process-status';
+                    statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Failed: ${data.message}`;
+                    btn.disabled = false;
+                    btn.innerHTML = originalHTML;
+                }
+            })
+            .catch(error => {
+                // Remove from processing set
+                processingContacts.delete(contactId);
+                
+                statusDiv.className = 'alert alert-danger mt-2 process-status';
+                statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Error: ${error.message}`;
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+            });
+        }, { once: false, passive: false });
+        
+        window.processContactHandlerAttached = true;
+    }
+})();
+
+// Clear contact subject and message
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.clear-contact-btn');
+    if (!btn) return;
+    
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const contactId = btn.getAttribute('data-contact-id');
+    const name = btn.getAttribute('data-name');
+    
+    if (!contactId) return;
+    
+    // Confirm action
+    if (!confirm(`Are you sure you want to clear the subject and message for ${name || 'this contact'}?`)) {
+        return;
+    }
+    
+    // Disable button and show loading
+    btn.disabled = true;
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Clearing...';
+    
+    // Show status message
+    const row = btn.closest('tr');
+    let statusDiv = row.querySelector('.clear-status');
+    if (!statusDiv) {
+        statusDiv = document.createElement('div');
+        statusDiv.className = 'alert alert-info mt-2 clear-status';
+        row.insertAdjacentElement('afterend', statusDiv);
+    }
+    statusDiv.innerHTML = `<i class="bi bi-hourglass-split"></i> Clearing subject and message...`;
+    statusDiv.style.display = 'block';
+    
+    fetch('/api/clear_contact', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ contact_id: contactId })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            statusDiv.className = 'alert alert-success mt-2 clear-status';
+            statusDiv.innerHTML = `<i class="bi bi-check-circle"></i> Subject and message cleared successfully!`;
+            // Reload page after 1 second to show updated data
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        } else {
+            statusDiv.className = 'alert alert-danger mt-2 clear-status';
+            statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Failed: ${data.message}`;
+            btn.disabled = false;
+            btn.innerHTML = originalHTML;
+        }
+    })
+    .catch(error => {
+        statusDiv.className = 'alert alert-danger mt-2 clear-status';
+        statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Error: ${error.message}`;
+        btn.disabled = false;
+        btn.innerHTML = originalHTML;
+    });
+});
+
+// Check bounce functionality - process in batches of 10 in parallel
+let bounceProcessingInterval = null;
+let currentBounceIndex = 0;
+let contactsToCheckBounce = [];
+const BATCH_SIZE = 10; // Process 10 contacts in parallel
+
+document.getElementById('checkBouncesBtn')?.addEventListener('click', function() {
+    const modal = new bootstrap.Modal(document.getElementById('processingModal'));
+    modal.show();
+    
+    // Set modal title for bounce checking
+    document.getElementById('modalTitle').innerHTML = '<i class="bi bi-shield-check"></i> Bounce Check';
+    
+    // Reset state
+    currentBounceIndex = 0;
+    contactsToCheckBounce = [];
+    document.getElementById('logContent').innerHTML = '';
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('progressBar').textContent = '0%';
+    document.getElementById('progressText').textContent = 'Checking: 0 / 0';
+    document.getElementById('closeModalBtn').disabled = true;
+    document.getElementById('processingStatus').innerHTML = 
+        '<div class="text-center mb-3"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div><p class="mt-2">Initializing bounce check...</p></div>';
+    
+    // Get contacts to check
+    fetch('/api/get_contacts_to_check_bounce')
+        .then(response => response.json())
+        .then(contacts => {
+            contactsToCheckBounce = contacts;
+            const total = contacts.length;
+            
+            if (total === 0) {
+                document.getElementById('processingStatus').innerHTML = 
+                    '<div class="alert alert-success"><i class="bi bi-check-circle"></i> No contacts with email addresses found!</div>';
+                document.getElementById('closeModalBtn').disabled = false;
+                return;
+            }
+            
+            document.getElementById('processingStatus').innerHTML = 
+                `<div class="alert alert-info"><i class="bi bi-shield-check"></i> Starting bounce check for ${total} contacts (processing ${BATCH_SIZE} at a time)...</div>`;
+            document.getElementById('progressText').textContent = `Checking: 0 / ${total}`;
+            checkNextBounceBatch();
+        })
+        .catch(error => {
+            addLog('Error fetching contacts: ' + error.message, 'error');
+            document.getElementById('closeModalBtn').disabled = false;
+        });
+});
+
+function checkNextBounceBatch() {
+    if (currentBounceIndex >= contactsToCheckBounce.length) {
+        // All done
+        const valid = contactsToCheckBounce.filter(c => c.bounced === false).length;
+        const bounced = contactsToCheckBounce.filter(c => c.bounced === true).length;
+        document.getElementById('processingStatus').innerHTML = 
+            `<div class="alert alert-success"><i class="bi bi-check-circle"></i> Bounce check completed!<br>Valid: ${valid} | Bounced: ${bounced}</div>`;
+        document.getElementById('closeModalBtn').disabled = false;
+        document.getElementById('progressBar').classList.remove('progress-bar-animated');
+        return;
+    }
+    
+    // Get batch of contacts to process
+    const batch = contactsToCheckBounce.slice(currentBounceIndex, currentBounceIndex + BATCH_SIZE);
+    const total = contactsToCheckBounce.length;
+    
+    // Update progress
+    const progress = Math.round((currentBounceIndex / total) * 100);
+    document.getElementById('progressBar').style.width = progress + '%';
+    document.getElementById('progressBar').textContent = progress + '%';
+    document.getElementById('progressText').textContent = `Checking: ${currentBounceIndex} / ${total}`;
+    
+    // Log batch start
+    addLog(`Processing batch: ${batch.length} contacts (${currentBounceIndex + 1}-${Math.min(currentBounceIndex + BATCH_SIZE, total)} of ${total})...`, 'info');
+    
+    // Process all contacts in batch in parallel
+    const promises = batch.map(contact => {
+        const contactName = contact.name || 'Unknown';
+        const contactEmail = contact.email || 'No email';
+        
+        return fetch('/api/check_bounce', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ contact_id: contact.id, email: contact.email })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                contact.bounced = data.bounced;
+                contact.reason = data.reason;
+                
+                if (data.bounced) {
+                    addLog(`✗ Bounced: ${contactName} - ${data.reason}`, 'error');
+                } else {
+                    addLog(`✓ Valid: ${contactName}`, 'success');
+                }
+            } else {
+                addLog(`✗ Failed: ${contactName} - ${data.message}`, 'error');
+                contact.bounced = false;
+            }
+            return { success: true, contact };
+        })
+        .catch(error => {
+            addLog(`✗ Error: ${contactName} - ${error.message}`, 'error');
+            contact.bounced = false;
+            return { success: false, contact, error: error.message };
+        });
+    });
+    
+    // Wait for all promises in batch to complete
+    Promise.all(promises)
+        .then(results => {
+            // Update progress after batch completes
+            currentBounceIndex += batch.length;
+            const newProgress = Math.round((currentBounceIndex / total) * 100);
+            document.getElementById('progressBar').style.width = newProgress + '%';
+            document.getElementById('progressBar').textContent = newProgress + '%';
+            document.getElementById('progressText').textContent = `Checking: ${currentBounceIndex} / ${total}`;
+            
+            // Process next batch (small delay to allow UI to update)
+            setTimeout(checkNextBounceBatch, 100);
+        })
+        .catch(error => {
+            addLog(`✗ Batch error: ${error.message}`, 'error');
+            currentBounceIndex += batch.length;
+            setTimeout(checkNextBounceBatch, 100);
+        });
+}
+
+// Check single contact bounce
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.check-bounce-btn');
+    if (!btn) return;
+    
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const contactId = btn.getAttribute('data-contact-id');
+    const email = btn.getAttribute('data-email');
+    
+    if (!contactId || !email) return;
+    
+    // Disable button and show loading
+    btn.disabled = true;
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Checking...';
+    
+    // Show status message
+    const row = btn.closest('tr');
+    let statusDiv = row.querySelector('.bounce-status');
+    if (!statusDiv) {
+        statusDiv = document.createElement('div');
+        statusDiv.className = 'alert alert-info mt-2 bounce-status';
+        row.insertAdjacentElement('afterend', statusDiv);
+    }
+    statusDiv.innerHTML = `<i class="bi bi-hourglass-split"></i> Checking ${email}...`;
+    statusDiv.style.display = 'block';
+    
+    fetch('/api/check_bounce', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ contact_id: contactId, email: email })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            if (data.bounced) {
+                statusDiv.className = 'alert alert-danger mt-2 bounce-status';
+                statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Bounced: ${data.reason}`;
+            } else {
+                statusDiv.className = 'alert alert-success mt-2 bounce-status';
+                statusDiv.innerHTML = `<i class="bi bi-check-circle"></i> Valid email`;
+            }
+            // Reload page after 2 seconds to show updated data
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        } else {
+            statusDiv.className = 'alert alert-danger mt-2 bounce-status';
+            statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Error: ${data.message}`;
+            btn.disabled = false;
+            btn.innerHTML = originalHTML;
+        }
+    })
+    .catch(error => {
+        statusDiv.className = 'alert alert-danger mt-2 bounce-status';
+        statusDiv.innerHTML = `<i class="bi bi-x-circle"></i> Error: ${error.message}`;
+        btn.disabled = false;
+        btn.innerHTML = originalHTML;
+    });
+});
+
+// Run Agent functionality
+let processingInterval = null;
+let currentProcessingIndex = 0;
+let contactsToProcess = [];
+
+document.getElementById('runAgentBtn')?.addEventListener('click', function() {
+    const modal = new bootstrap.Modal(document.getElementById('processingModal'));
+    modal.show();
+    
+    // Set modal title for AI processing
+    document.getElementById('modalTitle').innerHTML = '<i class="bi bi-robot"></i> AI Processing';
+    
+    // Reset state
+    currentProcessingIndex = 0;
+    contactsToProcess = [];
+    document.getElementById('logContent').innerHTML = '';
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('progressBar').textContent = '0%';
+    document.getElementById('progressText').textContent = 'Processing: 0 / 0';
+    document.getElementById('closeModalBtn').disabled = true;
+    
+    // Check if we're on the valid contacts page
+    const isValidContactsPage = window.location.pathname === '/valid-contacts';
+    const apiUrl = isValidContactsPage 
+        ? '/api/get_contacts_to_process?valid_only=true'
+        : '/api/get_contacts_to_process';
+    
+    // Get contacts to process
+    fetch(apiUrl)
+        .then(response => response.json())
+        .then(contacts => {
+            contactsToProcess = contacts;
+            const total = contacts.length;
+            
+            if (total === 0) {
+                document.getElementById('processingStatus').innerHTML = 
+                    '<div class="alert alert-success"><i class="bi bi-check-circle"></i> All contacts have been processed!</div>';
+                document.getElementById('closeModalBtn').disabled = false;
+                return;
+            }
+            
+            document.getElementById('progressText').textContent = `Processing: 0 / ${total}`;
+            processNextContact();
+        })
+        .catch(error => {
+            addLog('Error fetching contacts: ' + error.message, 'error');
+            document.getElementById('closeModalBtn').disabled = false;
+        });
+});
+
+function processNextContact() {
+    if (currentProcessingIndex >= contactsToProcess.length) {
+        // All done
+        document.getElementById('processingStatus').innerHTML = 
+            '<div class="alert alert-success"><i class="bi bi-check-circle"></i> All contacts processed successfully!</div>';
+        document.getElementById('closeModalBtn').disabled = false;
+        document.getElementById('progressBar').classList.remove('progress-bar-animated');
+        return;
+    }
+    
+    const contact = contactsToProcess[currentProcessingIndex];
+    const total = contactsToProcess.length;
+    const progress = Math.round((currentProcessingIndex / total) * 100);
+    
+    document.getElementById('progressBar').style.width = progress + '%';
+    document.getElementById('progressBar').textContent = progress + '%';
+    document.getElementById('progressText').textContent = `Processing: ${currentProcessingIndex} / ${total}`;
+    
+    addLog(`Processing: ${contact.name || 'Unknown'} (${contact.company_name || 'Unknown'})...`, 'info');
+    
+    fetch('/api/process_contact', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ contact_id: contact.id })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            addLog(`✓ Completed: ${contact.name || 'Unknown'} - Subject generated`, 'success');
+            currentProcessingIndex++;
+            // Small delay before next
+            setTimeout(() => {
+                processNextContact();
+            }, 500);
+        } else {
+            addLog(`✗ Failed: ${contact.name || 'Unknown'} - ${data.message}`, 'error');
+            currentProcessingIndex++;
+            setTimeout(() => {
+                processNextContact();
+            }, 500);
+        }
+    })
+    .catch(error => {
+        addLog(`✗ Error: ${contact.name || 'Unknown'} - ${error.message}`, 'error');
+        currentProcessingIndex++;
+        setTimeout(() => {
+            processNextContact();
+        }, 500);
+    });
+}
+
+function addLog(message, type = 'info') {
+    const logContent = document.getElementById('logContent');
+    const timestamp = new Date().toLocaleTimeString();
+    const badgeClass = type === 'success' ? 'bg-success' : type === 'error' ? 'bg-danger' : 'bg-info';
+    const icon = type === 'success' ? 'bi-check-circle' : type === 'error' ? 'bi-x-circle' : 'bi-info-circle';
+    
+    const logEntry = document.createElement('div');
+    logEntry.className = 'mb-2';
+    logEntry.innerHTML = `
+        <span class="badge ${badgeClass} me-2">${timestamp}</span>
+        <i class="bi ${icon}"></i> ${message}
+    `;
+    logContent.appendChild(logEntry);
+    logContent.scrollTop = logContent.scrollHeight;
+}
+
+// Clear all subjects and messages
+document.getElementById('clearAllBtn')?.addEventListener('click', function() {
+    if (!confirm('Are you sure you want to clear ALL subjects and messages for all contacts? This action cannot be undone.')) {
+        return;
+    }
+    
+    const btn = this;
+    const originalHTML = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Clearing...';
+    
+    fetch('/api/clear_all_subjects_messages', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            // Reload page to show updated data
+            window.location.reload();
+        } else {
+            alert('Error: ' + data.message);
+            btn.disabled = false;
+            btn.innerHTML = originalHTML;
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+        btn.disabled = false;
+        btn.innerHTML = originalHTML;
+    });
+});
+</script>
+{% endblock %}
+

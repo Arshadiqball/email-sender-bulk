@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/configure">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="send-tab" data-bs-toggle="tab" data-bs-target="#send" type="button">
+            <i class="bi bi-send"></i> Send Email
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send-batch">
+            <i class="bi bi-send-check"></i> Send Batch
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/sent-emails">
+            <i class="bi bi-envelope-check"></i> Sent Emails
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="send" role="tabpanel">
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="bi bi-envelope-paper-fill"></i> Send Email</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="sendEmailForm">
+                            <input type="hidden" id="contactId" value="{% if contact_id %}{{ contact_id }}{% endif %}">
+                            <div class="mb-3">
+                                <label for="smtpProvider" class="form-label">SMTP Provider <span class="text-danger">*</span></label>
+                                <select class="form-select" id="smtpProvider" required>
+                                    <option value="">Loading providers...</option>
+                                </select>
+                                <small class="form-text text-muted">
+                                    Select which SMTP provider to use for sending this email
+                                </small>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="toEmail" class="form-label">To <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control" id="toEmail" required
+                                       placeholder="recipient@example.com" value="{% if prefill_email %}{{ prefill_email }}{% endif %}">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="subject" class="form-label">Subject <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="subject" required
+                                       placeholder="Email subject" value="{% if prefill_subject %}{{ prefill_subject }}{% endif %}">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="body" class="form-label">Message <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="body" rows="12" required
+                                          placeholder="Type your message here...">{% if prefill_message %}{{ prefill_message }}{% endif %}</textarea>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-success btn-lg w-100">
+                                <i class="bi bi-send-fill"></i> Send Email
+                            </button>
+                        </form>
+                        
+                        <div id="statusMessage" class="mt-3"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header bg-warning text-dark">
+                        <h5 class="mb-0"><i class="bi bi-exclamation-triangle"></i> Important Notes</h5>
+                    </div>
+                    <div class="card-body">
+                        <ul>
+                            <li>Make sure SMTP is configured and tested</li>
+                            <li>Check spam folder if email doesn't arrive</li>
+                            <li>Respect provider sending limits</li>
+                            <li>One email at a time</li>
+                            <li>Verify recipient email address</li>
+                        </ul>
+                        
+                        <hr>
+                        
+                        <div class="alert alert-info">
+                            <strong>Current Configuration:</strong><br>
+                            <small id="currentConfig">Not configured</small>
+                        </div>
+                        
+                        <a href="/configure" class="btn btn-outline-primary w-100">
+                            <i class="bi bi-gear"></i> Change SMTP Settings
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Load configured SMTP providers
+function loadConfiguredProviders() {
+    fetch('/api/configured_providers')
+        .then(response => response.json())
+        .then(providers => {
+            const select = document.getElementById('smtpProvider');
+            select.innerHTML = '';
+            
+            if (providers.length === 0) {
+                select.innerHTML = '<option value="">No SMTP providers configured. Please configure one first.</option>';
+                select.disabled = true;
+                document.getElementById('currentConfig').textContent = 'No providers configured';
+            } else {
+                providers.forEach(provider => {
+                    const option = document.createElement('option');
+                    option.value = provider.id;
+                    option.textContent = provider.name;
+                    select.appendChild(option);
+                });
+                
+                // Show first provider info
+                if (providers.length > 0) {
+                    const firstProvider = providers[0];
+                    document.getElementById('currentConfig').textContent = 
+                        `${firstProvider.name} (${firstProvider.email})`;
+                }
+            }
+        })
+        .catch(error => {
+            console.error('Error loading providers:', error);
+            document.getElementById('smtpProvider').innerHTML = 
+                '<option value="">Error loading providers</option>';
+            document.getElementById('currentConfig').textContent = 'Error loading configuration';
+        });
+}
+
+// Update config display when provider changes
+document.getElementById('smtpProvider').addEventListener('change', function() {
+    const selectedId = this.value;
+    if (!selectedId) return;
+    
+    fetch('/api/configured_providers')
+        .then(response => response.json())
+        .then(providers => {
+            const provider = providers.find(p => p.id === selectedId);
+            if (provider) {
+                document.getElementById('currentConfig').textContent = 
+                    `${provider.name} (${provider.email})`;
+            }
+        });
+});
+
+// Load providers on page load
+loadConfiguredProviders();
+
+// Append signature to message if not already present (after page loads)
+window.addEventListener('DOMContentLoaded', function() {
+    setTimeout(function() {
+        const bodyTextarea = document.getElementById('body');
+        if (bodyTextarea) {
+            const currentMessage = bodyTextarea.value.trim();
+            const signature = "\n\nBest regards,\nFaisal";
+            
+            // Only append signature if message exists and doesn't already have it
+            if (currentMessage && !currentMessage.includes("Best regards") && !currentMessage.includes("Faisal")) {
+                bodyTextarea.value = currentMessage + signature;
+            }
+        }
+    }, 100);
+});
+
+// Handle form submission
+document.getElementById('sendEmailForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const statusDiv = document.getElementById('statusMessage');
+    const providerSelect = document.getElementById('smtpProvider');
+    
+    if (!providerSelect.value) {
+        statusDiv.innerHTML = '<div class="alert alert-danger"><i class="bi bi-x-circle"></i> Please select an SMTP provider first</div>';
+        return;
+    }
+    
+    statusDiv.innerHTML = '<div class="alert alert-info"><i class="bi bi-hourglass-split"></i> Sending email...</div>';
+    
+    const data = {
+        to: document.getElementById('toEmail').value,
+        subject: document.getElementById('subject').value,
+        body: document.getElementById('body').value,
+        config_id: providerSelect.value
+    };
+    
+    // Add contact_id if available
+    const contactIdInput = document.getElementById('contactId');
+    if (contactIdInput && contactIdInput.value) {
+        data.contact_id = contactIdInput.value;
+    }
+    
+    fetch('/api/send_email', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            statusDiv.innerHTML = `<div class="alert alert-success"><i class="bi bi-check-circle"></i> ${data.message}</div>`;
+            // Clear form except email and provider
+            document.getElementById('subject').value = '';
+            document.getElementById('body').value = '';
+        } else {
+            statusDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle"></i> ${data.message}</div>`;
+        }
+    })
+    .catch(error => {
+        statusDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle"></i> Error: ${error.message}</div>`;
+    });
+});
+</script>
+{% endblock %}
+

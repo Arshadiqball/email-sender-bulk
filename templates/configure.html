@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="configure-tab" data-bs-toggle="tab" data-bs-target="#configure" type="button">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send">
+            <i class="bi bi-send"></i> Send Email
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send-batch">
+            <i class="bi bi-send-check"></i> Send Batch
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/sent-emails">
+            <i class="bi bi-envelope-check"></i> Sent Emails
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="configure" role="tabpanel">
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="bi bi-gear-fill"></i> SMTP Configuration</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="smtpConfigForm">
+                            <div class="mb-3">
+                                <label for="providerSelect" class="form-label">Select Provider (Optional)</label>
+                                <select class="form-select" id="providerSelect">
+                                    <option value="">-- Select a provider to auto-fill --</option>
+                                    {% for p in providers %}
+                                    <option value="{{ p.name }}" {% if provider and provider.name == p.name %}selected{% endif %}>{{ p.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="providerName" class="form-label">Provider Name</label>
+                                <input type="text" class="form-control" id="providerName" 
+                                       value="{% if provider %}{{ provider.name }}{% endif %}" readonly>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="smtpServer" class="form-label">SMTP Server <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="smtpServer" required
+                                       value="{% if provider %}{{ provider.smtp_server }}{% endif %}" 
+                                       placeholder="smtp.gmail.com">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="smtpPort" class="form-label">Port <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="smtpPort" required
+                                       value="{% if provider %}{{ provider.smtp_port }}{% endif %}" 
+                                       placeholder="587">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="security" class="form-label">Security <span class="text-danger">*</span></label>
+                                <select class="form-select" id="security" required>
+                                    <option value="TLS" {% if provider and provider.security == 'TLS' %}selected{% endif %}>TLS</option>
+                                    <option value="SSL" {% if provider and provider.security == 'SSL' %}selected{% endif %}>SSL</option>
+                                    <option value="None" {% if provider and provider.security == 'None' %}selected{% endif %}>None</option>
+                                </select>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="email" class="form-label">Your Email <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control" id="email" required
+                                       placeholder="your.email@example.com">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="password" class="form-label">Password/API Key <span class="text-danger">*</span></label>
+                                <input type="password" class="form-control" id="password" required
+                                       placeholder="Enter your password or API key">
+                                <small class="form-text text-muted">
+                                    For Gmail: Use App Password (not your regular password). Enable 2FA first.
+                                </small>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary btn-lg w-100">
+                                <i class="bi bi-check-circle"></i> Test Connection
+                            </button>
+                        </form>
+                        
+                        <div id="statusMessage" class="mt-3"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="bi bi-info-circle"></i> Instructions</h5>
+                    </div>
+                    <div class="card-body">
+                        <ol>
+                            <li>Select a provider from the dropdown or fill manually</li>
+                            <li>Enter your email address</li>
+                            <li>Enter password or API key</li>
+                            <li><strong>Gmail:</strong> Enable 2FA and create App Password</li>
+                            <li><strong>SendGrid:</strong> Use API key as password, username: "apikey"</li>
+                            <li>Click "Test Connection" to verify</li>
+                        </ol>
+                        
+                        <hr>
+                        
+                        <h6>Popular Providers:</h6>
+                        <ul class="list-unstyled">
+                            <li><strong>Gmail:</strong> smtp.gmail.com:587 (TLS)</li>
+                            <li><strong>SendGrid:</strong> smtp.sendgrid.net:587 (TLS)</li>
+                            <li><strong>Mailgun:</strong> smtp.mailgun.org:587 (TLS)</li>
+                            <li><strong>Brevo:</strong> smtp-relay.brevo.com:587 (TLS)</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Auto-fill provider details
+document.getElementById('providerSelect').addEventListener('change', function() {
+    const providerName = this.value;
+    if (!providerName) return;
+    
+    fetch('/api/providers')
+        .then(response => response.json())
+        .then(providers => {
+            const provider = providers.find(p => p.name === providerName);
+            if (provider) {
+                document.getElementById('providerName').value = provider.name;
+                document.getElementById('smtpServer').value = provider.smtp_server;
+                document.getElementById('smtpPort').value = provider.smtp_port;
+                document.getElementById('security').value = provider.security;
+            }
+        });
+});
+
+// Handle form submission
+document.getElementById('smtpConfigForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const statusDiv = document.getElementById('statusMessage');
+    statusDiv.innerHTML = '<div class="alert alert-info"><i class="bi bi-hourglass-split"></i> Testing connection...</div>';
+    
+    const data = {
+        server: document.getElementById('smtpServer').value,
+        port: document.getElementById('smtpPort').value,
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value,
+        security: document.getElementById('security').value,
+        provider_name: document.getElementById('providerName').value || ''
+    };
+    
+    fetch('/api/test_connection', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            statusDiv.innerHTML = `<div class="alert alert-success"><i class="bi bi-check-circle"></i> ${data.message}</div>`;
+            setTimeout(() => {
+                window.location.href = '/send';
+            }, 1500);
+        } else {
+            statusDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle"></i> ${data.message}</div>`;
+        }
+    })
+    .catch(error => {
+        statusDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle"></i> Error: ${error.message}</div>`;
+    });
+});
+</script>
+{% endblock %}
+

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/">
+            <i class="bi bi-list-ul"></i> SMTP Providers
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/configure">
+            <i class="bi bi-gear"></i> Configure SMTP
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send">
+            <i class="bi bi-send"></i> Send Email
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/upload">
+            <i class="bi bi-upload"></i> Upload CSV
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/contacts">
+            <i class="bi bi-people"></i> Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/valid-contacts">
+            <i class="bi bi-check-circle"></i> Valid Contacts
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="/send-batch">
+            <i class="bi bi-send-check"></i> Send Batch
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="view_csv" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4><i class="bi bi-table"></i> CSV Data ({{ row_count if row_count else csv_data|length }} contacts)</h4>
+            <a href="/upload" class="btn btn-outline-primary">
+                <i class="bi bi-upload"></i> Upload New CSV
+            </a>
+        </div>
+        
+        <div class="table-responsive">
+            <table class="table table-hover table-striped" id="csvTable">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        {% if csv_data %}
+                            {% for key in csv_data[0].keys() %}
+                                <th>{{ key }}</th>
+                            {% endfor %}
+                            <th>Action</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in csv_data %}
+                    <tr>
+                        {% for key, value in row.items() %}
+                            <td>
+                                {% if key|lower == 'email' %}
+                                    <a href="mailto:{{ value }}">{{ value }}</a>
+                                {% elif key|lower == 'website_url' or key|lower == 'website' %}
+                                    {% if value %}
+                                        <a href="{{ value }}" target="_blank" rel="noopener noreferrer">
+                                            <i class="bi bi-link-45deg"></i> {{ value[:30] }}{% if value|length > 30 %}...{% endif %}
+                                        </a>
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                {% elif key|lower == 'logo_url' %}
+                                    {% if value %}
+                                        <a href="{{ value }}" target="_blank" rel="noopener noreferrer">
+                                            <i class="bi bi-image"></i> Logo
+                                        </a>
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                {% else %}
+                                    {% if value %}
+                                        {{ value[:100] }}{% if value|length > 100 %}...{% endif %}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        {% endfor %}
+                        <td>
+                            {% set email = '' %}
+                            {% for key, value in row.items() %}
+                                {% if key|lower == 'email' %}
+                                    {% set email = value %}
+                                {% endif %}
+                            {% endfor %}
+                            {% if email %}
+                                <button class="btn btn-sm btn-success send-email-btn" 
+                                        data-email="{{ email }}"
+                                        data-name="{{ row.get('Name', row.get('name', '')) }}">
+                                    <i class="bi bi-send"></i> Send Email
+                                </button>
+                            {% else %}
+                                <span class="text-muted">No email</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.send-email-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const email = this.getAttribute('data-email');
+        const name = this.getAttribute('data-name');
+        
+        // Open send email page in new tab with pre-filled email
+        const url = `/send?email=${encodeURIComponent(email)}`;
+        window.open(url, '_blank');
+    });
+});
+</script>
+{% endblock %}
+

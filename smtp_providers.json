@@ -1,0 +1,10 @@
+[
+  {
+    "name": "TWeb SMTP",
+    "smtp_server": "vda2000.is.cc",
+    "smtp_port": 587,
+    "security": "TLS",
+    "website": "https://atwebtechnologies.com/",
+    "notes": "Use mailbox credentials for SMTP AUTH (STARTTLS on port 587)"
+  }
+]
